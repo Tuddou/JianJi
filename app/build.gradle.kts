@@ -15,13 +15,15 @@ android {
         applicationId = "com.zh.jianji"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // 开启 R8 代码压缩与资源压缩，剔除未使用的类（如 material-icons-extended 中上万个图标）
+            isMinifyEnabled = true
+            isShrinkResources = true
             // 个人自用原型：release 包直接复用本机 debug 签名，方便安装到真机
             signingConfig = signingConfigs.getByName("debug")
             proguardFiles(

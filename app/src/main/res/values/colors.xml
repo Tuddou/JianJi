@@ -2,4 +2,16 @@
 <resources>
     <color name="window_background">#FAF7F2</color>
     <color name="ic_launcher_background">#2F7D6D</color>
+
+    <!-- 桌面小部件「简记·月度概览」浅色配色（深色版本见 values-night/colors.xml） -->
+    <color name="widget_hero_start">#3A8F7C</color>
+    <color name="widget_hero_end">#1F6355</color>
+    <color name="widget_on_hero">#FFFFFF</color>
+    <color name="widget_on_hero_soft">#E6FFFFFF</color>
+    <color name="widget_on_hero_muted">#B8FFFFFF</color>
+    <color name="widget_accent">#FFD08A</color>
+    <color name="widget_accent_text">#143D34</color>
+    <color name="widget_panel">#1FFFFFFF</color>
+    <color name="widget_tag">#24FFFFFF</color>
+    <color name="widget_track">#38FFFFFF</color>
 </resources>

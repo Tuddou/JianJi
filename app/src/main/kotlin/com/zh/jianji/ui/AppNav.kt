@@ -20,7 +20,11 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -39,6 +43,7 @@ import com.zh.jianji.ui.edit.EditTransactionScreen
 import com.zh.jianji.ui.home.HomeScreen
 import com.zh.jianji.ui.profile.ProfileScreen
 import com.zh.jianji.ui.stats.StatsScreen
+import com.zh.jianji.widget.WidgetNavigation
 
 private data class TopTab(
     val route: String,
@@ -54,13 +59,44 @@ private val topTabs = listOf(
     TopTab("profile", "我的", Icons.Rounded.Person, Icons.Outlined.Person)
 )
 
-/** 底部四个主 Tab + 二级页面的导航容器。 */
+/** 底部四个主 Tab + 二级页面的导航容器；widgetDestination 为小部件点击带来的目标页。 */
 @Composable
-fun AppNav() {
+fun AppNav(
+    widgetDestination: String? = null,
+    onWidgetDestinationHandled: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = topTabs.any { it.route == currentRoute }
+    // 从统计页年度视图点某个月份时，把目标月份带到账单页；账单页消费后清空
+    var pendingBillsMonth by rememberSaveable { mutableStateOf<String?>(null) }
+    val navigateTopTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    // 小部件点击：消费一次后立刻通知清空，避免重组重复跳转
+    LaunchedEffect(widgetDestination) {
+        when (widgetDestination) {
+            WidgetNavigation.DEST_HOME, WidgetNavigation.DEST_STATS -> {
+                // 小部件可能把 App 从二级页（如预算页）直接唤到前台：先不保存状态地弹掉
+                // 起始页之上的二级页，再按底部 Tab 的规则切换。否则二级页会被 saveState
+                // 记在起始页名下，之后点底部「首页」时又被 restoreState 恢复出来。
+                navController.popBackStack(
+                    navController.graph.findStartDestination().id,
+                    inclusive = false,
+                    saveState = false
+                )
+                navigateTopTab(widgetDestination)
+            }
+            WidgetNavigation.DEST_BUDGET -> navController.navigate("budget") { launchSingleTop = true }
+        }
+        if (widgetDestination != null) onWidgetDestinationHandled()
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -79,11 +115,7 @@ fun AppNav() {
                                 selected = selected,
                                 onClick = {
                                     if (!selected) {
-                                        navController.navigate(tab.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
+                                        navigateTopTab(tab.route)
                                     }
                                 },
                                 icon = {
@@ -116,10 +148,24 @@ fun AppNav() {
                 HomeScreen(onOpenBudget = { navController.navigate("budget") })
             }
             composable("bills") {
-                BillsScreen(onOpenTransaction = { txId -> navController.navigate("edit?txId=$txId") })
+                BillsScreen(
+                    onOpenTransaction = { txId -> navController.navigate("edit?txId=$txId") },
+                    requestedMonthKey = pendingBillsMonth,
+                    onRequestedMonthHandled = { pendingBillsMonth = null }
+                )
             }
             composable("stats") {
-                StatsScreen(onOpenBudget = { monthKey -> navController.navigate("budget?month=$monthKey") })
+                StatsScreen(
+                    onOpenBudget = { monthKey -> navController.navigate("budget?month=$monthKey") },
+                    onOpenMonthBills = { monthKey ->
+                        pendingBillsMonth = monthKey
+                        navController.navigate("bills") {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                )
             }
             composable("profile") {
                 ProfileScreen(

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 桌面小部件「简记·月度概览」深色配色：只覆盖小部件专用颜色，其余沿用浅色定义 -->
+    <color name="widget_hero_start">#2C7365</color>
+    <color name="widget_hero_end">#143A31</color>
+    <color name="widget_on_hero">#F0F8F4</color>
+    <color name="widget_on_hero_soft">#D9F0F8F4</color>
+    <color name="widget_on_hero_muted">#B3F0F8F4</color>
+    <color name="widget_accent">#FFD08A</color>
+    <color name="widget_accent_text">#143D34</color>
+    <color name="widget_panel">#1FFFFFFF</color>
+    <color name="widget_tag">#24FFFFFF</color>
+    <color name="widget_track">#3DF0F8F4</color>
+</resources>

@@ -81,6 +81,12 @@ class BillsViewModel(private val txRepo: TransactionRepository) : ViewModel() {
         month.value = YearMonth.now()
     }
 
+    /** 切到指定月份（统计页按年视图跳转用）；超过本月时回退到本月。 */
+    fun goToMonth(target: YearMonth) {
+        val now = YearMonth.now()
+        month.value = if (target > now) now else target
+    }
+
     fun setQuery(value: String) {
         query.value = value
     }

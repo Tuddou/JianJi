@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">简记</string>
+    <string name="widget_name">简记·月度概览</string>
+    <string name="widget_description">查看本月支出、收入与预算进度，一键记一笔</string>
+    <string name="widget_brand">简记</string>
+    <string name="widget_add_label">＋ 记一笔</string>
+    <string name="widget_expense_label">本月支出</string>
+    <string name="widget_income_label">本月收入</string>
+    <string name="widget_no_budget">未设置本月预算 · 去设置 ›</string>
 </resources>

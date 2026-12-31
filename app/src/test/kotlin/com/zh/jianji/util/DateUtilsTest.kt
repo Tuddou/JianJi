@@ -36,6 +36,18 @@ class DateUtilsTest {
     }
 
     @Test
+    fun yearRange_coversWholeCalendarYear() {
+        val (start, end) = DateUtils.yearRange(2026, zone)
+        assertEquals(LocalDate.of(2026, 1, 1), DateUtils.toLocalDate(start, zone))
+        assertEquals(LocalDate.of(2027, 1, 1), DateUtils.toLocalDate(end, zone))
+        // 跨年后仍能完整取到上一年（2026-12-31 23:00 含在 2026 年内，2027-01-01 00:00 不含）
+        val lastMoment = LocalDate.of(2026, 12, 31).atTime(23, 0).atZone(zone).toInstant().toEpochMilli()
+        val newYear = LocalDate.of(2027, 1, 1).atTime(0, 0).atZone(zone).toInstant().toEpochMilli()
+        assertTrue(lastMoment >= start && lastMoment < end)
+        assertTrue(newYear >= end)
+    }
+
+    @Test
     fun formatMonthTitle_isChinese() {
         assertEquals("2026年12月", DateUtils.formatMonthTitle(YearMonth.of(2026, 12)))
     }

@@ -144,6 +144,8 @@ AppNav 消费一次性目标 → home / stats / budget
   - `widget_bg_tag.xml`：`widget_tag` 实心，圆角 `8dp`。
   - `widget_progress_bar.xml`：`layer-list`，`@android:id/background` 为 `widget_track` 圆角 3dp，`@android:id/progress` 为 `widget_on_hero` 圆角 3dp + `clip`。
 - 字体：使用系统默认字体（`sans-serif` / `sans-serif-medium`，数字加 `fontFeatureSettings="tnum"`）。金额与预算文案使用 `sp` 并开启单行自动缩小（`autoSizeTextType="uniform"`），避免大字体下截断；标签使用 `sp` 且 `maxLines=1`。
+- 自动缩小（autoSize）TextView 的实现约定（API 37 实测）：API 37 的 `TextView.autoSizeText()` 在 `onLayout` 中以上一次 `getMeasuredHeight()` 为可用高度选字号，`wrap_content` 时高度会被首次量出的默认字号行高锁死，导致运行时金额偏小甚至被裁切。因此所有 autoSize 的 TextView 一律：**固定 `layout_height`（`widget_expense` 40dp、`widget_income` 26dp、`widget_income_line` 18dp）+ 显式 `android:textSize` 取 autoSize 上限 + `gravity="start|center_vertical"`**，让每次布局都能按固定高度与实际宽度重新选最大合适字号。
+- RemoteViews 布局白名单不含 `android.widget.Space`，弹性占位用 `0dp×1dp`、`weight=1` 的空 `LinearLayout` 代替。
 - 所有颜色都写在 XML 资源或 drawable 中，**不在 Kotlin 里按深浅色计算或动态设置颜色**。
 
 ### 5.4 宽版布局（`layout/widget_month_wide.xml`）
@@ -153,15 +155,15 @@ AppNav 消费一次性目标 → home / stats / budget
 1. **头部行**（horizontal，gravity center_vertical）
    - `widget_brand`：`简记`，15sp，sans-serif-medium，`widget_on_hero`，单行。
    - `widget_month`：`12月`，11sp，`widget_on_hero_soft`，背景 `widget_bg_tag`，padding 6dp×2dp，marginStart 8dp，单行。
-   - 占位 `Space`（weight=1）。
+   - 占位（0dp×1dp 空 `LinearLayout`，weight=1，RemoteViews 不支持 `Space`）。
    - `widget_add_button`：文案 `@string/widget_add_label`「＋ 记一笔」，12sp，sans-serif-medium，`widget_accent_text`，背景 `widget_bg_add_pill`，padding 12dp×5dp，gravity center；`contentDescription="记一笔"`；可点击。
 2. **主体行**（horizontal，marginTop 4dp，`layout_height=0dp`，`weight=1`，gravity center_vertical）
    - 左列（vertical，weight=1，marginEnd 8dp）
      - 标签 `本月支出`：11sp，`widget_on_hero_muted`，单行。
-     - `widget_expense`：动态金额，autoSize 18sp–28sp，粗体，`widget_on_hero`，`tnum`，单行，ellipsize=end。
+     - `widget_expense`：动态金额，固定高 40dp，autoSize 18sp–28sp（`textSize=28sp` 初值），粗体，`widget_on_hero`，`tnum`，单行，`gravity=start|center_vertical`，ellipsize=end。
    - 收入面板（vertical，宽 104dp，背景 `widget_bg_panel`，padding 10dp×7dp）
      - 标签 `本月收入`：10sp，`widget_on_hero_soft`，单行。
-     - `widget_income`：动态金额，autoSize 12sp–16sp，sans-serif-medium，`widget_on_hero`，`tnum`，单行，ellipsize=end。
+     - `widget_income`：动态金额，固定高 26dp，autoSize 12sp–16sp（`textSize=16sp` 初值），sans-serif-medium，`widget_on_hero`，`tnum`，单行，`gravity=start|center_vertical`，ellipsize=end。
 3. **预算区**（vertical，`@+id/widget_budget_area`，marginTop 6dp，paddingTop/Bottom 2dp，可点击）
    - `widget_budget_text`：正常/未设置文案，11sp，`widget_on_hero_soft`，autoSize 9sp–11sp，单行。
    - `widget_budget_over_text`：超支文案，11sp，sans-serif-medium，`widget_accent`，autoSize 9sp–11sp，单行；默认 `gone`。
@@ -171,11 +173,11 @@ AppNav 消费一次性目标 → home / stats / budget
 
 根 `LinearLayout`（vertical，`@+id/widget_root`，`match_parent`×`match_parent`，padding 14dp，背景 `@drawable/widget_bg_card`）：
 
-1. **头部行**：`widget_brand`（`简记`，13sp，sans-serif-medium，`widget_on_hero`）、`widget_month`（11sp，`widget_on_hero_soft`，marginStart 6dp）、`Space(weight=1)`、`widget_add_button`（文案 `@string/widget_add_label`，11sp，padding 10dp×4dp，其余样式同宽版）。
-2. **弹性占位** `Space`（`layout_height=0dp`，`weight=1`）。
-3. **主数字区**：`本月支出` 标签（11sp，`widget_on_hero_muted`）+ `widget_expense`（autoSize 20sp–28sp 粗体，`widget_on_hero`，`tnum`，单行，ellipsize=end）。
-4. **弹性占位** `Space`（`layout_height=0dp`，`weight=1`）。
-5. **收入行**：`widget_income_line`（单行，autoSize 8sp–11sp，`widget_on_hero_soft`，`tnum`，ellipsize=end），内容为「本月收入 ¥x」。
+1. **头部行**：`widget_brand`（`简记`，13sp，sans-serif-medium，`widget_on_hero`）、`widget_month`（11sp，`widget_on_hero_soft`，marginStart 6dp）、占位（同宽版）、`widget_add_button`（文案 `@string/widget_add_label`，11sp，padding 10dp×4dp，其余样式同宽版）。
+2. **弹性占位**（0dp×1dp 空 `LinearLayout`，`weight=1`）。
+3. **主数字区**：`本月支出` 标签（11sp，`widget_on_hero_muted`）+ `widget_expense`（固定高 40dp，autoSize 16sp–28sp，`textSize=28sp` 初值，粗体，`widget_on_hero`，`tnum`，单行，`gravity=start|center_vertical`，ellipsize=end）。
+4. **弹性占位**（0dp×1dp 空 `LinearLayout`，`weight=1`）。
+5. **收入行**：`widget_income_line`（固定高 18dp，单行，autoSize 8sp–11sp，`textSize=11sp` 初值，`widget_on_hero_soft`，`tnum`，`gravity=start|center_vertical`，ellipsize=end），内容为「本月收入 ¥x」。
 
 窄版不包含预算区、不展示进度条。
 
@@ -301,11 +303,11 @@ suspend fun sumByType(type: TxType, start: Long, end: Long): Long
   - `onNewIntent(intent)`：`super`、`setIntent(intent)`，再设置 `widgetRoute.value = WidgetNavigation.destinationFrom(intent)`。
   - `setContent` 中收集 `widgetRoute` 并传给 `AppNav(widgetDestination, onWidgetDestinationHandled = { widgetRoute.value = null })`。
 - `AppNav` 新增参数 `widgetDestination: String? = null`、`onWidgetDestinationHandled: () -> Unit = {}`，在 `NavHost` 前用 `LaunchedEffect(widgetDestination)` 消费：
-  - `home` / `stats`：按底部 Tab 切换同样的选项导航（`popUpTo(startDestination) { saveState = true }`、`launchSingleTop = true`、`restoreState = true`）。
+  - `home` / `stats`：先 `navController.popBackStack(startDestinationId, inclusive = false, saveState = false)` 不保存状态地弹掉起始页之上的二级页，再按底部 Tab 的 `navigateTopTab`（`popUpTo(startDestination) { saveState = true }`、`launchSingleTop = true`、`restoreState = true`）切换。原因（Navigation 2.10 multi-back-stack 实测）：若 App 停在二级页（如 `budget`）时被小部件直接唤到 `stats`，直接带 `saveState=true` 切换会把二级页记到起始页的 `backStackMap` 名下，之后用户点底部「首页」Tab 时 `restoreState=true` 会把这页预算页恢复出来。先 `saveState=false` 弹掉二级页可避免。
   - `budget`：`navController.navigate("budget") { launchSingleTop = true }`，保留当前页面在返回栈中。
   - 非法/空值：不导航。
   - 处理完（或值非法）后调用 `onWidgetDestinationHandled()` 置空，避免重组重复触发。
-- 冷启动经小部件进入 `stats` 或 `budget` 时，导航从 `home` 起始后再跳到目标，按返回键回到首页；热启动时直接在当前栈上切换/打开目标页。
+- 冷启动经小部件进入 `stats` 或 `budget` 时，导航从 `home` 起始后再跳到目标，按返回键回到首页；热启动经小部件进入 `stats`/`home` 时二级页被不保存地弹掉后落到目标 Tab，进入 `budget` 时在现有栈上叠加预算页。
 
 ## 8. 澎湃 OS 适配清单
 
@@ -415,6 +417,16 @@ suspend fun sumByType(type: TxType, start: Long, end: Long): Long
 - 调大系统字体后金额/标签不被截断到不可读。
 
 若 AOSP 模拟器桌面无法通过自动化完成添加小部件的全部步骤，记录已完成项与未完成项，并以真机操作步骤兜底，不把未验证项写成已验证。
+
+**验证记录（API 37 模拟器，1080×2400 / density 420，截图存 `build/widget-check/`）**
+
+- 添加与显示：小部件选择器可见「简记·月度概览」并成功绑定桌面；宽版零数据/预算内/超支三态、窄版 2×2 均渲染正常。
+- 自动缩小修复：修复前宽版支出运行时被压到约 18sp、收入约 14sp，窄版支出被裁切；改为固定高度 + 显式初值后，宽版 28sp/16sp、窄版 28sp/11sp 满字号显示，4×2↔2×2 往返缩放均正常。
+- 点击与路由：＋记一笔→首页、预算区→预算页、卡片→统计页（冷启动 force-stop 后约 5 秒系统重建 PendingIntent 的窗口期除外）；预算页→小部件→统计页→点底部「首页」Tab 不再弹回预算页。
+- 刷新：新增/修改支出、设总预算后立即刷新；超支后文案切暖橙并满进度条。
+- 深色模式：`cmd uimode night yes/no` 切换后桌面按 `values-night` 重新解析，卡片渐变像素采样 `#2a6d60`（夜间）↔ `#378b78`（白天），无需等待数据刷新。
+- 大字体：`font_scale 1.3` 下宽版/窄版金额自动缩小后仍单行完整显示，标签、超支文案与胶囊按钮无裁切；已恢复 `1.0`。
+- 未验证：K60 真机（未连接）；横屏旋转（桌面通常锁定竖屏，未纳入本次验收）。
 
 ### 11.4 K60 真机
 

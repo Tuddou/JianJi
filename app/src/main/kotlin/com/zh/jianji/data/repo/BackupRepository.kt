@@ -9,7 +9,10 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /** 备份仓储：导出全部有效数据为 JSON；导入时校验通过后在一个事务内整体替换。 */
-class BackupRepository(private val database: AppDatabase) {
+class BackupRepository(
+    private val database: AppDatabase,
+    private val onDataChanged: () -> Unit = {}
+) {
     private val json = Json {
         prettyPrint = true
         encodeDefaults = true
@@ -24,7 +27,7 @@ class BackupRepository(private val database: AppDatabase) {
         val file = BackupFile(
             schemaVersion = 1,
             exportedAt = System.currentTimeMillis(),
-            appVersion = "1.0.0",
+            appVersion = "1.1.0",
             transactions = txDao.getActiveForBackup(),
             categories = categoryDao.getActiveForBackup(),
             accounts = accountDao.getActiveForBackup(),
@@ -59,11 +62,13 @@ class BackupRepository(private val database: AppDatabase) {
             txDao.insertAll(file.transactions)
             budgetDao.insertAll(file.budgets)
         }
-        return ImportResult.Success(
+        val result = ImportResult.Success(
             transactions = file.transactions.size,
             categories = file.categories.size,
             accounts = file.accounts.size,
             budgets = file.budgets.size
         )
+        onDataChanged()
+        return result
     }
 }

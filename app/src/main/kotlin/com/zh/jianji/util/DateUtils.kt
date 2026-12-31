@@ -32,6 +32,10 @@ object DateUtils {
         return start to end
     }
 
+    /** 自然年范围：当年 1 月 1 日 00:00（含）到次年 1 月 1 日 00:00（不含）。 */
+    fun yearRange(year: Int, zoneId: ZoneId = ZoneId.systemDefault()): Pair<Long, Long> =
+        rangeForMonths(YearMonth.of(year, 1), YearMonth.of(year, 12), zoneId)
+
     fun toLocalDate(epochMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): LocalDate =
         Instant.ofEpochMilli(epochMillis).atZone(zoneId).toLocalDate()
 

@@ -9,7 +9,10 @@ import kotlinx.coroutines.flow.Flow
 import java.time.YearMonth
 
 /** 预算仓储：按月份维护总预算与分类预算，支持一键沿用上月预算。 */
-class BudgetRepository(private val budgetDao: BudgetDao) {
+class BudgetRepository(
+    private val budgetDao: BudgetDao,
+    private val onDataChanged: () -> Unit = {}
+) {
     fun observeMonth(month: String): Flow<List<BudgetEntity>> = budgetDao.observeMonth(month)
 
     suspend fun setBudget(
@@ -42,11 +45,13 @@ class BudgetRepository(private val budgetDao: BudgetDao) {
                 )
             )
         }
+        onDataChanged()
         return ActionResult(true, "已保存预算")
     }
 
     suspend fun remove(id: String): ActionResult {
         budgetDao.softDelete(id, System.currentTimeMillis())
+        onDataChanged()
         return ActionResult(true, "已删除预算")
     }
 

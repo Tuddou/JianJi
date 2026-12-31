@@ -11,6 +11,8 @@ import com.zh.jianji.data.repo.BudgetRepository
 import com.zh.jianji.data.repo.CategoryRepository
 import com.zh.jianji.data.repo.SettingsRepository
 import com.zh.jianji.data.repo.TransactionRepository
+import com.zh.jianji.widget.WidgetRepository
+import com.zh.jianji.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,13 +23,15 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     private val database: AppDatabase = AppDatabase.create(appContext)
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val onDataChanged: () -> Unit = { WidgetUpdater.requestUpdate(appContext) }
 
-    val transactionRepository = TransactionRepository(database.transactionDao())
+    val widgetRepository = WidgetRepository(database)
+    val transactionRepository = TransactionRepository(database.transactionDao(), onDataChanged)
     val categoryRepository = CategoryRepository(database.categoryDao(), database.transactionDao())
     val accountRepository = AccountRepository(database.accountDao(), database.transactionDao())
-    val budgetRepository = BudgetRepository(database.budgetDao())
-    val backupRepository = BackupRepository(database)
-    val billImportRepository = BillImportRepository(database)
+    val budgetRepository = BudgetRepository(database.budgetDao(), onDataChanged)
+    val backupRepository = BackupRepository(database, onDataChanged)
+    val billImportRepository = BillImportRepository(database, onDataChanged)
     val settingsRepository = SettingsRepository(appContext)
 
     init {

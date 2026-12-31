@@ -7,7 +7,10 @@ import com.zh.jianji.data.db.TxType
 import kotlinx.coroutines.flow.Flow
 
 /** 账单仓储：所有读写都经过这里，后续接入云同步时在这里加同步逻辑即可。 */
-class TransactionRepository(private val txDao: TransactionDao) {
+class TransactionRepository(
+    private val txDao: TransactionDao,
+    private val onDataChanged: () -> Unit = {}
+) {
     fun observeRange(start: Long, end: Long): Flow<List<TransactionDetail>> = txDao.observeRange(start, end)
 
     fun observeSum(type: TxType, start: Long, end: Long): Flow<Long> = txDao.observeSumByType(type, start, end)
@@ -21,11 +24,20 @@ class TransactionRepository(private val txDao: TransactionDao) {
 
     suspend fun getById(id: String): TransactionEntity? = txDao.getById(id)
 
-    suspend fun add(tx: TransactionEntity) = txDao.insert(tx)
+    suspend fun add(tx: TransactionEntity) {
+        txDao.insert(tx)
+        onDataChanged()
+    }
 
-    suspend fun update(tx: TransactionEntity) = txDao.update(tx)
+    suspend fun update(tx: TransactionEntity) {
+        txDao.update(tx)
+        onDataChanged()
+    }
 
-    suspend fun softDelete(id: String) = txDao.softDelete(id, System.currentTimeMillis())
+    suspend fun softDelete(id: String) {
+        txDao.softDelete(id, System.currentTimeMillis())
+        onDataChanged()
+    }
 }
 
 /** 通用操作结果，ViewModel 根据 message 给用户提示。 */

@@ -55,6 +55,14 @@ interface TransactionDao {
 
     @Query(
         """
+        SELECT COALESCE(SUM(amountCents), 0) FROM transactions
+        WHERE deleted = 0 AND type = :type AND occurredAt >= :start AND occurredAt < :end
+        """
+    )
+    suspend fun sumByType(type: TxType, start: Long, end: Long): Long
+
+    @Query(
+        """
         SELECT t.categoryId AS categoryId,
                c.name AS categoryName,
                c.emoji AS categoryEmoji,

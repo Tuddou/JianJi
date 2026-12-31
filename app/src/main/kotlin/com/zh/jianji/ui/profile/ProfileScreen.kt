@@ -46,7 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -177,7 +177,7 @@ fun ProfileScreen(
                     Column {
                         Text("简记", style = MaterialTheme.typography.titleLarge, color = hero.onHero)
                         Text(
-                            "本地生活记账本 · v1.0.0 原型",
+                            "本地生活记账本",
                             style = MaterialTheme.typography.bodySmall,
                             color = hero.onHero.copy(alpha = 0.8f)
                         )
@@ -244,18 +244,14 @@ fun ProfileScreen(
             }
         }
 
-        item(key = "about") {
-            SectionCard {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("关于简记", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("简记 v1.0.0 原型", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text(
-                        "原生 Android · Kotlin + Jetpack Compose + Room\n当前版本不联网、无广告，数据仅保存在本机。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+        item(key = "copyright") {
+            Text(
+                "Copyright © 2026 简记 · 保留所有权利",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+            )
         }
     }
 

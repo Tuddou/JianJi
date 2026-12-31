@@ -24,7 +24,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.YearMonth
 
-/** 近 6 个月趋势图里单月的数据点。 */
+/** 统计周期：按月看某月分类构成与近 6 个月趋势；按年看全年总览与 1~12 月账单。 */
+enum class StatsRange { MONTH, YEAR }
+
+/** 趋势图里单个自然月的数据点（按月视图是近 6 个月，按年视图是当年 12 个月）。 */
 data class MonthTotal(
     val month: YearMonth,
     val expenseCents: Long,
@@ -45,13 +48,56 @@ data class BudgetProgressUi(
     val progress: Float get() = BudgetMath.progress(budgetCents, spentCents)
 }
 
+/** 全年有效支出与收入合计（转账不计入）。 */
+data class YearTotals(
+    val expenseCents: Long = 0L,
+    val incomeCents: Long = 0L
+) {
+    val balanceCents: Long get() = incomeCents - expenseCents
+}
+
 data class StatsUiState(
+    val range: StatsRange = StatsRange.MONTH,
     val month: YearMonth = YearMonth.now(),
+    val year: Int = YearMonth.now().year,
     val mode: TxType = TxType.EXPENSE,
     val totalCents: Long = 0L,
     val rows: List<CategorySpendRow> = emptyList(),
     val trend: List<MonthTotal> = emptyList(),
+    val yearMonths: List<MonthTotal> = emptyList(),
+    val yearTotals: YearTotals = YearTotals(),
     val budgets: List<BudgetProgressUi> = emptyList()
+)
+
+/** 统计页当前查看的周期，作为分类汇总查询与界面状态的统一输入。 */
+private data class StatsPeriod(
+    val range: StatsRange,
+    val month: YearMonth,
+    val year: Int
+)
+
+/** 把某年的有效账单按本地时区汇总为 1~12 月的收支合计（忽略已删除账单与转账）。 */
+internal fun buildYearMonths(year: Int, txs: List<TransactionEntity>): List<MonthTotal> {
+    val expense = LongArray(12)
+    val income = LongArray(12)
+    txs.forEach { tx ->
+        if (tx.deleted) return@forEach
+        val date = DateUtils.toLocalDate(tx.occurredAt)
+        if (date.year != year) return@forEach
+        val idx = date.monthValue - 1
+        when (tx.type) {
+            TxType.EXPENSE -> expense[idx] += tx.amountCents
+            TxType.INCOME -> income[idx] += tx.amountCents
+            TxType.TRANSFER -> Unit
+        }
+    }
+    return (1..12).map { m -> MonthTotal(YearMonth.of(year, m), expense[m - 1], income[m - 1]) }
+}
+
+/** 由 12 个月的合计得到全年收支与结余。 */
+internal fun yearTotalsOf(months: List<MonthTotal>): YearTotals = YearTotals(
+    expenseCents = months.sumOf { it.expenseCents },
+    incomeCents = months.sumOf { it.incomeCents }
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -60,11 +106,18 @@ class StatsViewModel(
     budgetRepo: BudgetRepository,
     categoryRepo: CategoryRepository
 ) : ViewModel() {
+    private val range = MutableStateFlow(StatsRange.MONTH)
     private val month = MutableStateFlow(YearMonth.now())
+    private val year = MutableStateFlow(YearMonth.now().year)
     private val mode = MutableStateFlow(TxType.EXPENSE)
 
-    private val rowsFlow = combine(month, mode) { m, md -> m to md }.flatMapLatest { (m, md) ->
-        val (start, end) = DateUtils.monthRange(m)
+    private val periodFlow = combine(range, month, year) { r, m, y -> StatsPeriod(r, m, y) }
+
+    private val rowsFlow = combine(periodFlow, mode) { p, md -> p to md }.flatMapLatest { (p, md) ->
+        val (start, end) = when (p.range) {
+            StatsRange.MONTH -> DateUtils.monthRange(p.month)
+            StatsRange.YEAR -> DateUtils.yearRange(p.year)
+        }
         txRepo.observeCategorySpends(md, start, end)
     }
     private val budgetsFlow = month.flatMapLatest { m -> budgetRepo.observeMonth(m.key()) }
@@ -77,45 +130,54 @@ class StatsViewModel(
     }
 
     val ui: StateFlow<StatsUiState> = combine(
-        month,
+        periodFlow,
         mode,
         rowsFlow,
         txRepo.observeAllActive(),
         combine(budgetsFlow, expenseCategories) { budgets, cats -> budgets to cats }
-    ) { m, md, rows, allTx, pair ->
+    ) { period, md, rows, allTx, pair ->
         val (budgets, cats) = pair
         val categoryById = cats.associateBy { it.id }
-        val trend = buildTrend(m, allTx)
-        val totalExpense = trend.lastOrNull()?.expenseCents ?: 0L
-        val spentByCategory = categorySpentMap(m, allTx)
-        val budgetItems = budgets.map { budget ->
-            if (budget.scope == BudgetScope.TOTAL) {
-                BudgetProgressUi(
-                    id = budget.id,
-                    title = "总预算",
-                    emoji = "🎯",
-                    colorHex = "#2F7D6D",
-                    budgetCents = budget.amountCents,
-                    spentCents = totalExpense
-                )
-            } else {
-                val cat = categoryById[budget.categoryId]
-                BudgetProgressUi(
-                    id = budget.id,
-                    title = cat?.name ?: "已删除分类",
-                    emoji = cat?.emoji ?: "📦",
-                    colorHex = cat?.colorHex ?: "#8D8D8D",
-                    budgetCents = budget.amountCents,
-                    spentCents = budget.categoryId?.let { spentByCategory[it] } ?: 0L
-                )
+        val trend = buildTrend(period.month, allTx)
+        val yearMonths = buildYearMonths(period.year, allTx)
+        val monthExpense = trend.lastOrNull()?.expenseCents ?: 0L
+        val spentByCategory = categorySpentMap(period.month, allTx)
+        val budgetItems = if (period.range == StatsRange.MONTH) {
+            budgets.map { budget ->
+                if (budget.scope == BudgetScope.TOTAL) {
+                    BudgetProgressUi(
+                        id = budget.id,
+                        title = "总预算",
+                        emoji = "🎯",
+                        colorHex = "#2F7D6D",
+                        budgetCents = budget.amountCents,
+                        spentCents = monthExpense
+                    )
+                } else {
+                    val cat = categoryById[budget.categoryId]
+                    BudgetProgressUi(
+                        id = budget.id,
+                        title = cat?.name ?: "已删除分类",
+                        emoji = cat?.emoji ?: "📦",
+                        colorHex = cat?.colorHex ?: "#8D8D8D",
+                        budgetCents = budget.amountCents,
+                        spentCents = budget.categoryId?.let { spentByCategory[it] } ?: 0L
+                    )
+                }
             }
+        } else {
+            emptyList()
         }
         StatsUiState(
-            month = m,
+            range = period.range,
+            month = period.month,
+            year = period.year,
             mode = md,
             totalCents = rows.sumOf { it.totalCents },
             rows = rows,
             trend = trend,
+            yearMonths = yearMonths,
+            yearTotals = yearTotalsOf(yearMonths),
             budgets = budgetItems
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
@@ -150,12 +212,33 @@ class StatsViewModel(
         return result
     }
 
+    /** 切换按月/按年：两边的年份与月份互相同步，避免切过去看到毫不相干的时期。 */
+    fun setRange(value: StatsRange) {
+        if (value == range.value) return
+        when (value) {
+            StatsRange.YEAR -> year.value = month.value.year
+            StatsRange.MONTH -> {
+                val target = YearMonth.of(year.value, month.value.monthValue)
+                month.value = if (target > YearMonth.now()) YearMonth.now() else target
+            }
+        }
+        range.value = value
+    }
+
     fun previousMonth() = month.update { it.minusMonths(1) }
 
     fun nextMonth() = month.update { if (it < YearMonth.now()) it.plusMonths(1) else it }
 
     fun goCurrentMonth() {
         month.value = YearMonth.now()
+    }
+
+    fun previousYear() = year.update { it - 1 }
+
+    fun nextYear() = year.update { if (it < YearMonth.now().year) it + 1 else it }
+
+    fun goCurrentYear() {
+        year.value = YearMonth.now().year
     }
 
     fun setMode(value: TxType) {

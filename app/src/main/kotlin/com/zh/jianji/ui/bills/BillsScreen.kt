@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -61,6 +62,8 @@ import java.time.YearMonth
 @Composable
 fun BillsScreen(
     onOpenTransaction: (String) -> Unit,
+    requestedMonthKey: String? = null,
+    onRequestedMonthHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val container = rememberContainer()
@@ -68,6 +71,14 @@ fun BillsScreen(
         initializer { BillsViewModel(container.transactionRepository) }
     })
     val state by vm.ui.collectAsStateWithLifecycle()
+
+    // 从统计页按年视图点某个月份跳转过来：直接切到目标月份
+    LaunchedEffect(requestedMonthKey) {
+        if (requestedMonthKey != null) {
+            runCatching { YearMonth.parse(requestedMonthKey) }.getOrNull()?.let(vm::goToMonth)
+            onRequestedMonthHandled()
+        }
+    }
     val extra = MaterialTheme.jianJiColors
     val today = LocalDate.now()
     val grouped = remember(state.items) {

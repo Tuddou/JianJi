@@ -54,7 +54,10 @@ private const val TRANSFER_COLOR_HEX = "#4A90D9"
 private val CONTACT_ACCOUNT_ID = Ids.stable(DefaultData.Keys.ACCOUNT_CONTACT)
 
 /** 账单导入仓储：解析文件、生成预览、确认后单事务写入。 */
-class BillImportRepository(private val database: AppDatabase) {
+class BillImportRepository(
+    private val database: AppDatabase,
+    private val onDataChanged: () -> Unit = {}
+) {
 
     /** 解析文件并组装导入会话（查重集合、分类、平台账户与「往来」账户快照），返回预览。 */
     suspend fun prepare(bytes: ByteArray): BillImportPrepareResult {
@@ -142,7 +145,7 @@ class BillImportRepository(private val database: AppDatabase) {
     /** 确认写入：单事务内重新读取快照、去重规划后批量插入；重规划后无可导入项时提前返回且不产生副作用。 */
     suspend fun commit(session: BillImportSession): ImportOutcome {
         val now = System.currentTimeMillis()
-        return database.withTransaction {
+        val outcome = database.withTransaction {
             val txDao = database.transactionDao()
             val categoryDao = database.categoryDao()
             val accountDao = database.accountDao()
@@ -231,6 +234,8 @@ class BillImportRepository(private val database: AppDatabase) {
                 duplicateCount = duplicateCount
             )
         }
+        if (outcome.insertedCount > 0) onDataChanged()
+        return outcome
     }
 }
 
