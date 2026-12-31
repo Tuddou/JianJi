@@ -1,12 +1,8 @@
 package com.zh.jianji.data.billimport
 
 import com.zh.jianji.data.db.TxType
-import com.zh.jianji.util.DateUtils
-import java.time.Instant
-import java.time.YearMonth
-import java.time.ZoneId
 
-/** 纯函数导入计划：过滤、范围、去重、归类、备注拼接与汇总。 */
+/** 纯函数导入计划：过滤、去重、归类、备注拼接与汇总。 */
 object BillImportPlanner {
     /** 命中任一关键字即判定为关闭 / 退款 / 失败的交易状态。 */
     private val badStatusKeywords = listOf("交易关闭", "已全额退款", "对方已退还", "还款失败", "交易失败", "已取消")
@@ -14,28 +10,11 @@ object BillImportPlanner {
     /** 备注最大长度（字符数）。 */
     private const val MAX_NOTE_LENGTH = 80
 
-    /** 默认导入范围：文件起始时间落在当前自然月 → 本月；否则（或读不到）→ 最近三月。 */
-    fun defaultScope(
-        bill: ParsedBill,
-        now: Long = System.currentTimeMillis(),
-        zoneId: ZoneId = ZoneId.systemDefault()
-    ): ImportScope {
-        val start = bill.rangeStart ?: return ImportScope.LAST_THREE_MONTHS
-        val startMonth = YearMonth.from(Instant.ofEpochMilli(start).atZone(zoneId).toLocalDate())
-        val currentMonth = YearMonth.from(Instant.ofEpochMilli(now).atZone(zoneId).toLocalDate())
-        return if (startMonth == currentMonth) ImportScope.CURRENT_MONTH else ImportScope.LAST_THREE_MONTHS
-    }
-
-    /** 生成导入计划；existingRefs 为库内全部已有 importRef（含已软删除账单）。 */
-    fun plan(
-        bill: ParsedBill,
-        scope: ImportScope,
-        existingRefs: Set<String>,
-        now: Long = System.currentTimeMillis(),
-        zoneId: ZoneId = ZoneId.systemDefault()
-    ): ImportPlan {
-        val currentMonth = YearMonth.from(Instant.ofEpochMilli(now).atZone(zoneId).toLocalDate())
-        val (monthStart, monthEnd) = DateUtils.monthRange(currentMonth, zoneId)
+    /**
+     * 生成导入计划：文件内全部有效记录按各自交易时间入账，不做时间范围筛选；
+     * existingRefs 为库内全部已有 importRef（含已软删除账单）。
+     */
+    fun plan(bill: ParsedBill, existingRefs: Set<String>): ImportPlan {
         val skipped = LinkedHashMap<SkipReason, Int>()
         fun skip(reason: SkipReason) {
             skipped[reason] = (skipped[reason] ?: 0) + 1
@@ -63,22 +42,25 @@ object BillImportPlanner {
                 skip(SkipReason.INVALID)
                 continue
             }
-            if (scope == ImportScope.CURRENT_MONTH && (record.occurredAt < monthStart || record.occurredAt >= monthEnd)) {
-                skip(SkipReason.OUT_OF_SCOPE)
-                continue
-            }
             val importRef = "${bill.platform.refPrefix}:${record.orderId}"
             if (importRef in existingRefs || !seenRefs.add(importRef)) {
                 skip(SkipReason.DUPLICATE)
                 continue
             }
-            val type = if (record.direction == BillDirection.EXPENSE) TxType.EXPENSE else TxType.INCOME
+            // 红包/转账按平台类型记为转账（slot 为空），其余记录按收支方向分类
+            val isTransfer = CategoryClassifier.isTransfer(bill.platform, record.kind)
+            val type = when {
+                isTransfer -> TxType.TRANSFER
+                record.direction == BillDirection.EXPENSE -> TxType.EXPENSE
+                else -> TxType.INCOME
+            }
             items.add(
                 PlannedImport(
                     type = type,
                     amountCents = record.amountCents,
                     occurredAt = record.occurredAt,
-                    slot = CategoryClassifier.classify(bill.platform, record),
+                    direction = record.direction,
+                    slot = if (isTransfer) null else CategoryClassifier.classify(bill.platform, record),
                     note = buildNote(record.party, record.goods),
                     importRef = importRef
                 )
@@ -86,14 +68,16 @@ object BillImportPlanner {
         }
         val expenseItems = items.filter { it.type == TxType.EXPENSE }
         val incomeItems = items.filter { it.type == TxType.INCOME }
+        val transferItems = items.filter { it.type == TxType.TRANSFER }
         return ImportPlan(
-            scope = scope,
             totalRecords = bill.records.size,
             items = items,
             expenseCount = expenseItems.size,
             expenseCents = expenseItems.sumOf { it.amountCents },
             incomeCount = incomeItems.size,
             incomeCents = incomeItems.sumOf { it.amountCents },
+            transferCount = transferItems.size,
+            transferCents = transferItems.sumOf { it.amountCents },
             skipped = skipped
         )
     }

@@ -19,19 +19,12 @@ enum class BillPlatform(
 /** 账单行方向：支出 / 收入 / 不计收支（中性）/ 无效行。 */
 enum class BillDirection { EXPENSE, INCOME, NEUTRAL, INVALID }
 
-/** 导入范围：本月账单 / 最近三月账单。 */
-enum class ImportScope(val label: String) {
-    CURRENT_MONTH("本月账单"),
-    LAST_THREE_MONTHS("最近三月账单")
-}
-
 /** 记录被跳过的原因（预览统计文案）。 */
 enum class SkipReason(val label: String) {
     INVALID("无效记录"),
     NEUTRAL("不计收支"),
     CLOSED_OR_REFUNDED("关闭或已退款"),
     ZERO_AMOUNT("零金额"),
-    OUT_OF_SCOPE("非本月"),
     DUPLICATE("已导入过（重复）")
 }
 
@@ -69,11 +62,9 @@ data class BillRecord(
     val orderId: String
 )
 
-/** 一份账单文件的解析结果（rangeStart / rangeEnd 来自文件头说明，取不到为 null）。 */
+/** 一份账单文件的解析结果（zip 内含多个账单文件时已合并为一份）。 */
 data class ParsedBill(
     val platform: BillPlatform,
-    val rangeStart: Long?,
-    val rangeEnd: Long?,
     val records: List<BillRecord>
 )
 
@@ -83,25 +74,27 @@ sealed interface ParseResult {
     data class Failure(val message: String) : ParseResult
 }
 
-/** 计划写入的一条账单（已过滤、归类，含备注与去重键）。 */
+/** 计划写入的一条账单（已过滤、归类，含备注与去重键）；转账记录 slot 为 null，direction 区分转出/转入。 */
 data class PlannedImport(
     val type: TxType,
     val amountCents: Long,
     val occurredAt: Long,
-    val slot: CategorySlot,
+    val direction: BillDirection,
+    val slot: CategorySlot?,
     val note: String,
     val importRef: String
 )
 
-/** 纯函数生成的导入计划：计划项 + 收支汇总 + 跳过统计。 */
+/** 纯函数生成的导入计划：计划项 + 收支/转账汇总 + 跳过统计。 */
 data class ImportPlan(
-    val scope: ImportScope,
     val totalRecords: Int,
     val items: List<PlannedImport>,
     val expenseCount: Int,
     val expenseCents: Long,
     val incomeCount: Int,
     val incomeCents: Long,
+    val transferCount: Int,
+    val transferCents: Long,
     val skipped: Map<SkipReason, Int>
 )
 
@@ -126,38 +119,42 @@ data class PreviewAccount(
     val willCreate: Boolean
 )
 
-/** 导入预览（UI 直接渲染）。 */
+/** 导入预览（UI 直接渲染）；rangeStart / rangeEnd 为记录中最早与最晚的交易时间（无有效记录时为 null）。 */
 data class BillImportPreview(
     val platform: BillPlatform,
     val rangeStart: Long?,
     val rangeEnd: Long?,
-    val scope: ImportScope,
     val totalRecords: Int,
     val importCount: Int,
     val expenseCount: Int,
     val expenseCents: Long,
     val incomeCount: Int,
     val incomeCents: Long,
+    val transferCount: Int,
+    val transferCents: Long,
     val categoryRows: List<PreviewCategoryRow>,
     val skipped: List<SkippedStat>,
-    val account: PreviewAccount
+    val account: PreviewAccount,
+    val contactAccount: PreviewAccount
 )
 
-/** 一次导入会话：保存解析结果与生成预览所需的快照（查重集合、分类、目标账户）。 */
+/** 一次导入会话：保存解析结果与生成预览所需的快照（查重集合、分类、平台账户与转账对端「往来」账户）。 */
 class BillImportSession internal constructor(
     val bill: ParsedBill,
     internal val existingRefs: Set<String>,
     internal val activeCategories: List<CategoryEntity>,
     internal val accountName: String,
     internal val accountEmoji: String,
-    internal val accountWillCreate: Boolean
+    internal val accountWillCreate: Boolean,
+    internal val contactAccountName: String,
+    internal val contactAccountEmoji: String,
+    internal val contactAccountWillCreate: Boolean
 )
 
-/** 准备导入的结果：就绪（含默认范围与预览）或失败文案。 */
+/** 准备导入的结果：就绪（含预览）或失败文案。 */
 sealed interface BillImportPrepareResult {
     data class Ready(
         val session: BillImportSession,
-        val defaultScope: ImportScope,
         val preview: BillImportPreview
     ) : BillImportPrepareResult
 

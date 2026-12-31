@@ -26,7 +26,16 @@ object DefaultData {
         const val ACCOUNT_ALIPAY = "account.alipay"
         const val ACCOUNT_BANK = "account.bank"
         const val ACCOUNT_CASH = "account.cash"
+
+        /** 账单导入转账对端账户「往来」的稳定键（不预置，首次导入转账时自动创建）。 */
+        const val ACCOUNT_CONTACT = "account.contact"
     }
+
+    /** 转账对端账户「往来」的默认名称。 */
+    const val CONTACT_ACCOUNT_NAME = "往来"
+
+    /** 转账对端账户「往来」的默认图标。 */
+    const val CONTACT_ACCOUNT_EMOJI = "🤝"
 
     fun categories(now: Long): List<CategoryEntity> = listOf(
         category(Keys.EXPENSE_FOOD, "餐饮", "🍜", "#E06C4F", 1, TxType.EXPENSE, now),

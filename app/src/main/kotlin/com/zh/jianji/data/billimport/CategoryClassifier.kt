@@ -43,8 +43,14 @@ object CategoryClassifier {
         "教育培训" to CategorySlot.STUDY
     )
 
-    /** 微信按交易类型判为「人情」的类型。 */
-    private val wechatGiftKinds = setOf("转账", "群收款", "扫二维码付款", "微信红包")
+    /** 微信按交易类型判为「人情」的类型（转账与微信红包已归为转账类型，不再走支出分类）。 */
+    private val wechatGiftKinds = setOf("群收款", "扫二维码付款")
+
+    /** 微信归为「转账」类型的交易类型。 */
+    private val wechatTransferKinds = setOf("转账", "微信红包")
+
+    /** 支付宝归为「转账」类型的交易分类。 */
+    private const val ALIPAY_TRANSFER_KIND = "转账红包"
 
     /** 收入关键词规则，按顺序匹配。 */
     private val incomeKeywordRules = listOf(
@@ -55,11 +61,17 @@ object CategoryClassifier {
         KeywordRule(CategorySlot.INVEST, listOf("理财", "收益", "利息"))
     )
 
+    /** 是否属于转账/红包记录：微信 交易类型 ∈ {转账, 微信红包}，支付宝 交易分类 == 转账红包；不分收/支方向。 */
+    fun isTransfer(platform: BillPlatform, kind: String): Boolean = when (platform) {
+        BillPlatform.WECHAT -> kind in wechatTransferKinds
+        BillPlatform.ALIPAY -> kind == ALIPAY_TRANSFER_KIND
+    }
+
     /** 为一条账单记录归类：文本 = 交易类型/分类 + 交易对方 + 商品说明，转小写后匹配。 */
     fun classify(platform: BillPlatform, record: BillRecord): CategorySlot {
         val text = "${record.kind} ${record.party} ${record.goods}".lowercase()
         return if (record.direction == BillDirection.INCOME) {
-            classifyIncome(platform, record.kind, text)
+            classifyIncome(text)
         } else {
             classifyExpense(platform, record.kind, text)
         }
@@ -77,11 +89,10 @@ object CategoryClassifier {
         return CategorySlot.OTHER_EXPENSE
     }
 
-    private fun classifyIncome(platform: BillPlatform, kind: String, text: String): CategorySlot {
+    private fun classifyIncome(text: String): CategorySlot {
         incomeKeywordRules.forEach { rule ->
             if (rule.keywords.any { text.contains(it) }) return rule.slot
         }
-        if (platform == BillPlatform.WECHAT && kind == "微信红包") return CategorySlot.REDPACKET
         return CategorySlot.OTHER_INCOME
     }
 }

@@ -1,6 +1,6 @@
 package com.zh.jianji.data.billimport
 
-/** 支付宝账单解析（csv）：表头定位、范围提取与字段映射。 */
+/** 支付宝账单解析（csv）：表头定位与字段映射。 */
 object AlipayBillParser {
     /** 是否为支付宝账单表头：第一个非空单元格是「交易时间」且包含「交易订单号」。 */
     fun isHeader(row: List<String>): Boolean {
@@ -25,7 +25,6 @@ object AlipayBillParser {
         if (listOf(timeIdx, categoryIdx, partyIdx, goodsIdx, dirIdx, amountIdx, statusIdx, orderIdx).any { it < 0 }) {
             return null
         }
-        val (rangeStart, rangeEnd) = extractFileRange(rows, headerIndex)
         val records = ArrayList<BillRecord>()
         for (i in headerIndex + 1 until rows.size) {
             val row = rows[i]
@@ -50,6 +49,6 @@ object AlipayBillParser {
                 )
             )
         }
-        return ParsedBill(BillPlatform.ALIPAY, rangeStart, rangeEnd, records)
+        return ParsedBill(BillPlatform.ALIPAY, records)
     }
 }

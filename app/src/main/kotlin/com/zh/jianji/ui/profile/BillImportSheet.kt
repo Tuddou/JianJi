@@ -30,9 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zh.jianji.data.billimport.BillImportPreview
 import com.zh.jianji.data.billimport.BillImportSession
-import com.zh.jianji.data.billimport.ImportScope
 import com.zh.jianji.ui.components.EmojiBadge
-import com.zh.jianji.ui.components.PillTabs
 import com.zh.jianji.ui.components.parseHexColor
 import com.zh.jianji.ui.theme.jianJiColors
 import com.zh.jianji.util.Money
@@ -61,17 +59,15 @@ internal fun readBillBytes(stream: InputStream): ByteArray {
 /** 导入预览弹窗的界面状态。 */
 data class BillImportUiState(
     val session: BillImportSession,
-    val scope: ImportScope,
     val preview: BillImportPreview,
     val submitting: Boolean = false
 )
 
-/** 导入预览底部弹窗：范围切换、汇总、分类分布、跳过统计、目标账户与确认按钮。 */
+/** 导入预览底部弹窗：汇总、分类分布、跳过统计、目标账户与确认按钮。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BillImportSheet(
     state: BillImportUiState,
-    onScopeChange: (ImportScope) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -90,24 +86,17 @@ fun BillImportSheet(
                 .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 标题与文件范围
+            // 标题与交易时间范围
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("${preview.platform.displayName}账单导入", style = MaterialTheme.typography.titleLarge)
                 formatFileRange(preview.rangeStart, preview.rangeEnd)?.let { range ->
                     Text(
-                        "文件范围 $range",
+                        "交易范围 $range",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-
-            // 导入范围切换：只重算预览，不重新解析
-            PillTabs(
-                labels = ImportScope.entries.map { it.label },
-                selectedIndex = state.scope.ordinal,
-                onSelect = { if (!state.submitting) onScopeChange(ImportScope.entries[it]) }
-            )
 
             // 汇总卡
             Surface(
@@ -140,6 +129,13 @@ fun BillImportSheet(
                             "收入 ${preview.incomeCount} 笔 ${Money.format(preview.incomeCents)}",
                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             color = extra.income
+                        )
+                    }
+                    if (preview.transferCount > 0) {
+                        Text(
+                            "转账 ${preview.transferCount} 笔 ${Money.format(preview.transferCents)}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            color = extra.transfer
                         )
                     }
                 }
@@ -188,6 +184,14 @@ fun BillImportSheet(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (preview.transferCount > 0) {
+                val contactHint = if (preview.contactAccount.willCreate) "（将自动创建）" else ""
+                Text(
+                    "转账（含红包）将记入「${preview.contactAccount.name}」账户$contactHint，不计入收支统计",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             // 底部按钮
             Row(
@@ -229,7 +233,7 @@ fun BillImportSheet(
     }
 }
 
-/** 文件范围展示为 "yyyy-MM-dd ~ yyyy-MM-dd"，任一缺失返回 null。 */
+/** 交易时间范围展示为 "yyyy-MM-dd ~ yyyy-MM-dd"，任一缺失返回 null。 */
 private fun formatFileRange(start: Long?, end: Long?): String? {
     if (start == null || end == null) return null
     val zone = ZoneId.systemDefault()

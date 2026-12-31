@@ -1,6 +1,6 @@
 package com.zh.jianji.data.billimport
 
-/** 微信支付账单解析（xlsx 与列结构一致的 csv 共用）：表头定位、范围提取与字段映射。 */
+/** 微信支付账单解析（xlsx 与列结构一致的 csv 共用）：表头定位与字段映射。 */
 object WechatBillParser {
     /** 是否为微信账单表头：第一个非空单元格是「交易时间」且包含「交易单号」。 */
     fun isHeader(row: List<String>): Boolean {
@@ -25,7 +25,6 @@ object WechatBillParser {
         if (listOf(timeIdx, kindIdx, partyIdx, goodsIdx, dirIdx, amountIdx, statusIdx, orderIdx).any { it < 0 }) {
             return null
         }
-        val (rangeStart, rangeEnd) = extractFileRange(rows, headerIndex)
         val records = ArrayList<BillRecord>()
         for (i in headerIndex + 1 until rows.size) {
             val row = rows[i]
@@ -50,6 +49,6 @@ object WechatBillParser {
                 )
             )
         }
-        return ParsedBill(BillPlatform.WECHAT, rangeStart, rangeEnd, records)
+        return ParsedBill(BillPlatform.WECHAT, records)
     }
 }

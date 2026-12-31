@@ -140,7 +140,6 @@ fun ProfileScreen(
                         is BillImportPrepareResult.Failure -> toast(prepared.message)
                         is BillImportPrepareResult.Ready -> billImport = BillImportUiState(
                             session = prepared.session,
-                            scope = prepared.defaultScope,
                             preview = prepared.preview
                         )
                     }
@@ -284,16 +283,13 @@ fun ProfileScreen(
     billImport?.let { state ->
         BillImportSheet(
             state = state,
-            onScopeChange = { newScope ->
-                billImport = state.copy(scope = newScope, preview = vm.previewBillImport(state.session, newScope))
-            },
             onConfirm = {
                 val current = billImport
                 if (current != null && !current.submitting) {
                     billImport = current.copy(submitting = true)
                     scope.launch {
                         val result = runCatching {
-                            withContext(Dispatchers.IO) { vm.commitBillImport(current.session, current.scope) }
+                            withContext(Dispatchers.IO) { vm.commitBillImport(current.session) }
                         }
                         result.onSuccess { outcome ->
                             billImport = null

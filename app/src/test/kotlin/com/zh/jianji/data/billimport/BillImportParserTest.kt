@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.charset.Charset
 
-/** 账单文件入口解析测试：xlsx、GB18030 csv、zip 包装与平台识别。 */
+/** 账单文件入口解析测试：xlsx、GB18030 csv、zip 包装（含多文件合并）与平台识别。 */
 class BillImportParserTest {
     private val wechatRows = listOf(
         listOf("微信支付账单明细"),
@@ -25,13 +25,11 @@ class BillImportParserTest {
     )
 
     @Test
-    fun parse_wechatXlsx_mapsFieldsAndRange() {
+    fun parse_wechatXlsx_mapsFields() {
         val result = BillImportParser.parse(BillTestSupport.xlsxOf(wechatRows))
         assertTrue(result is ParseResult.Success)
         val bill = (result as ParseResult.Success).bill
         assertEquals(BillPlatform.WECHAT, bill.platform)
-        assertEquals(ExcelDate.parseText("2026-09-30 00:00:00"), bill.rangeStart)
-        assertEquals(ExcelDate.parseText("2026-12-31 10:52:29"), bill.rangeEnd)
         assertEquals(2, bill.records.size)
         val first = bill.records[0]
         assertEquals(BillDirection.EXPENSE, first.direction)
@@ -53,8 +51,6 @@ class BillImportParserTest {
         assertTrue(result is ParseResult.Success)
         val bill = (result as ParseResult.Success).bill
         assertEquals(BillPlatform.ALIPAY, bill.platform)
-        assertEquals(ExcelDate.parseText("2026-09-30 10:59:58"), bill.rangeStart)
-        assertEquals(ExcelDate.parseText("2026-12-31 23:59:59"), bill.rangeEnd)
         assertEquals(2, bill.records.size)
         val first = bill.records[0]
         assertEquals(BillDirection.EXPENSE, first.direction)
@@ -101,6 +97,53 @@ class BillImportParserTest {
         assertTrue(fromCsvZip is ParseResult.Success)
         assertEquals(BillPlatform.ALIPAY, (fromCsvZip as ParseResult.Success).bill.platform)
         assertEquals(2, fromCsvZip.bill.records.size)
+    }
+
+    @Test
+    fun parse_zipWithMultipleBillFiles_mergesRecordsInOrder() {
+        // 平台拆分的大账单（zip 内多个 xlsx）：按条目顺序合并全部记录
+        val secondBill = listOf(
+            listOf("微信支付账单明细"),
+            listOf("起始时间：[2026-10-01 00:00:00] 终止时间：[2026-12-31 23:59:59]"),
+            BillTestSupport.WECHAT_HEADER_ROW.split(","),
+            BillTestSupport.wechatRow("46387.5", "转账", "李文彬 (L.)", "转账备注:微信转账", "支出", "¥20.00", "对方已收钱", "m200001")
+        )
+        val zip = BillTestSupport.zipOf(
+            mapOf(
+                "微信支付账单/微信支付账单(1).xlsx" to BillTestSupport.xlsxOf(wechatRows),
+                "微信支付账单/微信支付账单(2).xlsx" to BillTestSupport.xlsxOf(secondBill)
+            )
+        )
+        val result = BillImportParser.parse(zip)
+        assertTrue(result is ParseResult.Success)
+        val bill = (result as ParseResult.Success).bill
+        assertEquals(BillPlatform.WECHAT, bill.platform)
+        assertEquals(listOf("4200001", "m100001", "m200001"), bill.records.map { it.orderId })
+        assertEquals("转账", bill.records[2].kind)
+        assertEquals(2000L, bill.records[2].amountCents)
+    }
+
+    @Test
+    fun parse_zipWithMixedPlatforms_returnsUnrecognized() {
+        val alipayCsv = alipayRows.joinToString("\n") { it.joinToString(",") }
+        val zip = BillTestSupport.zipOf(
+            mapOf(
+                "微信支付账单.xlsx" to BillTestSupport.xlsxOf(wechatRows),
+                "支付宝交易明细.csv" to alipayCsv.toByteArray(Charset.forName("GB18030"))
+            )
+        )
+        assertEquals(ParseResult.Failure(BillImportParser.UNRECOGNIZED_MESSAGE), BillImportParser.parse(zip))
+    }
+
+    @Test
+    fun parse_zipWithUnrecognizedBillAmongFiles_returnsUnrecognized() {
+        val zip = BillTestSupport.zipOf(
+            mapOf(
+                "微信支付账单.xlsx" to BillTestSupport.xlsxOf(wechatRows),
+                "说明.csv" to "姓名,金额\n张三,10".toByteArray(Charsets.UTF_8)
+            )
+        )
+        assertEquals(ParseResult.Failure(BillImportParser.UNRECOGNIZED_MESSAGE), BillImportParser.parse(zip))
     }
 
     @Test

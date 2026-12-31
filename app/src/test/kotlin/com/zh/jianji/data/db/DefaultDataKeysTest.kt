@@ -23,6 +23,15 @@ class DefaultDataKeysTest {
     }
 
     @Test
+    fun contactAccountKey_isNotSeededAndUsesDefaultNameAndEmoji() {
+        // 「往来」账户不预置在默认账户里，仅提供稳定键与默认名称/图标（首次导入转账时自动创建）
+        assertEquals("account.contact", DefaultData.Keys.ACCOUNT_CONTACT)
+        assertEquals("往来", DefaultData.CONTACT_ACCOUNT_NAME)
+        assertEquals("🤝", DefaultData.CONTACT_ACCOUNT_EMOJI)
+        assertTrue(DefaultData.accounts(1L).none { it.id == Ids.stable(DefaultData.Keys.ACCOUNT_CONTACT) })
+    }
+
+    @Test
     fun otherCategory_rebuildsBuiltInOther() {
         val expense = DefaultData.otherCategory(TxType.EXPENSE, 99, 5L)
         assertEquals(Ids.stable(DefaultData.Keys.EXPENSE_OTHER), expense.id)
