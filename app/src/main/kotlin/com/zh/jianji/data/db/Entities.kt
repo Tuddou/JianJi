@@ -20,7 +20,7 @@ enum class BudgetScope { TOTAL, CATEGORY }
  */
 @Entity(
     tableName = "transactions",
-    indices = [Index("occurredAt"), Index("categoryId"), Index("accountId")]
+    indices = [Index("occurredAt"), Index("categoryId"), Index("accountId"), Index("importRef")]
 )
 @Serializable
 data class TransactionEntity(
@@ -34,7 +34,9 @@ data class TransactionEntity(
     val occurredAt: Long,
     val createdAt: Long,
     val updatedAt: Long,
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    /** 账单导入去重键（wechat:交易单号 / alipay:交易订单号），手工记账为 null。 */
+    val importRef: String? = null
 )
 
 /** 收支分类表，内置分类与自定义分类共用，删除采用软删除，旧账单仍能关联显示。 */

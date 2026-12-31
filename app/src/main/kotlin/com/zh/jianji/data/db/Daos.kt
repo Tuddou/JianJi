@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+/** 账单表数据访问对象。 */
 @Dao
 interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -86,10 +87,15 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE deleted = 0")
     suspend fun getActiveForBackup(): List<TransactionEntity>
 
+    /** 全部导入去重键（不过滤已软删除账单：删掉的导入记录不允许再次导入）。 */
+    @Query("SELECT importRef FROM transactions WHERE importRef IS NOT NULL")
+    suspend fun getAllImportRefs(): List<String>
+
     @Query("DELETE FROM transactions")
     suspend fun clearAll()
 }
 
+/** 收支分类表数据访问对象。 */
 @Dao
 interface CategoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -126,6 +132,7 @@ interface CategoryDao {
     suspend fun clearAll()
 }
 
+/** 资金账户表数据访问对象。 */
 @Dao
 interface AccountDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -158,10 +165,15 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE deleted = 0")
     suspend fun getActiveForBackup(): List<AccountEntity>
 
+    /** 按 ID 查询账户（不过滤软删除，供账单导入恢复或重建平台默认账户）。 */
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    suspend fun getAnyById(id: String): AccountEntity?
+
     @Query("DELETE FROM accounts")
     suspend fun clearAll()
 }
 
+/** 月度预算表数据访问对象。 */
 @Dao
 interface BudgetDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)

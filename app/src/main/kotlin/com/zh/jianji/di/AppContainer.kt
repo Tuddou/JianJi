@@ -2,6 +2,7 @@ package com.zh.jianji.di
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.zh.jianji.data.billimport.BillImportRepository
 import com.zh.jianji.data.db.AppDatabase
 import com.zh.jianji.data.db.DefaultData
 import com.zh.jianji.data.repo.AccountRepository
@@ -26,6 +27,7 @@ class AppContainer(context: Context) {
     val accountRepository = AccountRepository(database.accountDao(), database.transactionDao())
     val budgetRepository = BudgetRepository(database.budgetDao())
     val backupRepository = BackupRepository(database)
+    val billImportRepository = BillImportRepository(database)
     val settingsRepository = SettingsRepository(appContext)
 
     init {

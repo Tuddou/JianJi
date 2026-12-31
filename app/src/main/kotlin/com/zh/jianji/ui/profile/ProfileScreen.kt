@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -53,6 +54,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.zh.jianji.data.backup.ImportResult
+import com.zh.jianji.data.billimport.BillImportPrepareResult
 import com.zh.jianji.data.repo.ThemeMode
 import com.zh.jianji.ui.components.ConfirmDialog
 import com.zh.jianji.ui.components.HeroCard
@@ -73,12 +75,15 @@ fun ProfileScreen(
 ) {
     val container = rememberContainer()
     val vm: ProfileViewModel = viewModel(factory = viewModelFactory {
-        initializer { ProfileViewModel(container.backupRepository, container.settingsRepository) }
+        initializer {
+            ProfileViewModel(container.backupRepository, container.settingsRepository, container.billImportRepository)
+        }
     })
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pendingImportRaw by remember { mutableStateOf<String?>(null) }
+    var billImport by remember { mutableStateOf<BillImportUiState?>(null) }
 
     fun toast(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -112,6 +117,33 @@ fun ProfileScreen(
                     toast("读取文件失败或文件为空")
                 } else {
                     pendingImportRaw = raw
+                }
+            }
+        }
+    }
+
+    // 选择并解析账单文件：读取字节（IO 线程，上限 20 MiB）→ 解析与查重 → 弹出预览
+    val billImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val readResult = runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { readBillBytes(it) }
+                    }
+                }
+                val bytes = readResult.getOrNull()
+                if (bytes == null || bytes.isEmpty()) {
+                    val oversize = readResult.exceptionOrNull()?.message == "文件过大，无法导入"
+                    toast(if (oversize) "文件过大，无法导入" else "读取文件失败或文件为空")
+                } else {
+                    when (val prepared = withContext(Dispatchers.IO) { vm.prepareBillImport(bytes) }) {
+                        is BillImportPrepareResult.Failure -> toast(prepared.message)
+                        is BillImportPrepareResult.Ready -> billImport = BillImportUiState(
+                            session = prepared.session,
+                            scope = prepared.defaultScope,
+                            preview = prepared.preview
+                        )
+                    }
                 }
             }
         }
@@ -157,6 +189,13 @@ fun ProfileScreen(
 
         item(key = "data") {
             SectionCard {
+                SettingRow(
+                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                    title = "导入微信/支付宝账单",
+                    subtitle = "选择微信 xlsx 或支付宝 csv 账单，自动分类去重",
+                    onClick = { billImportLauncher.launch(arrayOf("*/*")) }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 14.dp))
                 SettingRow(
                     icon = Icons.Rounded.FileUpload,
                     title = "导出备份",
@@ -239,6 +278,35 @@ fun ProfileScreen(
                 }
             },
             onDismiss = { pendingImportRaw = null }
+        )
+    }
+
+    billImport?.let { state ->
+        BillImportSheet(
+            state = state,
+            onScopeChange = { newScope ->
+                billImport = state.copy(scope = newScope, preview = vm.previewBillImport(state.session, newScope))
+            },
+            onConfirm = {
+                val current = billImport
+                if (current != null && !current.submitting) {
+                    billImport = current.copy(submitting = true)
+                    scope.launch {
+                        val result = runCatching {
+                            withContext(Dispatchers.IO) { vm.commitBillImport(current.session, current.scope) }
+                        }
+                        result.onSuccess { outcome ->
+                            billImport = null
+                            val duplicateText = if (outcome.duplicateCount > 0) "，跳过重复 ${outcome.duplicateCount} 笔" else ""
+                            toast("已导入 ${outcome.insertedCount} 笔账单$duplicateText")
+                        }.onFailure { error ->
+                            billImport = current.copy(submitting = false)
+                            toast("导入失败：${error.message ?: "未知错误"}")
+                        }
+                    }
+                }
+            },
+            onDismiss = { billImport = null }
         )
     }
 }
